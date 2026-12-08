@@ -46,7 +46,7 @@ export const adminService = {
     return data
   },
 
-  async updateUser(id: string, payload: { name?: string; email?: string; role?: string; is_active?: boolean; password?: string }): Promise<UserDetail> {
+  async updateUser(id: string, payload: { name?: string; email?: string; role?: string; is_active?: boolean; password?: string; admin_password?: string }): Promise<UserDetail> {
     const { data } = await api.put<UserDetail>(`/admin/users/${id}`, payload)
     return data
   },

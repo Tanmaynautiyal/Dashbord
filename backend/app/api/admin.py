@@ -1,13 +1,12 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
 from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 
 from app.dependencies.roles import require_roles
 from app.dependencies.database import get_db
-from app.dependencies.auth import get_current_user
 from app.models.user import User, UserRole
 from app.models.ai_tool import AITool
 from app.models.activity_log import ActivityLog
@@ -19,8 +18,9 @@ from app.schemas.content import (
     LearningTopicCreate, LearningTopicUpdate, LearningTopicResponse,
     DailyLearningContentCreate, DailyLearningContentUpdate, DailyLearningContentResponse
 )
-from app.core.security import hash_password
-from pydantic import BaseModel, EmailStr, Field
+from app.core.security import hash_password, verify_password
+from app.services.auth_limits import apply_limits, client_address
+from pydantic import BaseModel, EmailStr, Field, SecretStr
 
 
 router = APIRouter(prefix="/admin", tags=["Admin"])
@@ -211,7 +211,8 @@ class AdminUserUpdate(BaseModel):
     email: EmailStr | None = None
     role: UserRole | None = None
     is_active: bool | None = None
-    password: str | None = Field(default=None, min_length=12, max_length=64)
+    password: SecretStr | None = Field(default=None, min_length=12, max_length=64)
+    admin_password: SecretStr | None = Field(default=None, min_length=1, max_length=64)
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 def admin_create_user(
@@ -247,13 +248,37 @@ def admin_create_user(
 def admin_update_user(
     id: UUID,
     user_in: AdminUserUpdate,
+    request: Request,
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles(UserRole.ADMIN)),
 ) -> dict:
-    user = db.get(User, id)
-    if not user:
+    new_password = user_in.password.get_secret_value() if user_in.password else None
+    if new_password is not None:
+        actor_id = current_user.id
+        apply_limits(
+            db, ("admin-reset-ip", client_address(request), 30, 600),
+            ("admin-reset-actor", str(actor_id), 10, 600),
+        )
+        if user_in.admin_password is None:
+            raise HTTPException(400, "Confirm your administrator password to reset a password.")
+        accounts = {account.id: account for account in db.scalars(
+            select(User).where(User.id.in_([actor_id, id])).order_by(User.id).with_for_update()
+            .execution_options(populate_existing=True)
+        )}
+        actor = accounts.get(actor_id)
+        if (
+            actor is None or not actor.is_active or actor.role != UserRole.ADMIN
+            or not verify_password(user_in.admin_password.get_secret_value(), actor.password_hash)
+        ):
+            raise HTTPException(403, "Administrator password confirmation failed.")
+        user = accounts.get(id)
+    else:
+        user = db.get(User, id)
+    if user is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
-    
+    if new_password is not None and verify_password(new_password, user.password_hash):
+        raise HTTPException(400, "Choose a different password for this account.")
+
     if user_in.name is not None:
         user.name = user_in.name.strip()
     if user_in.email is not None:
@@ -269,9 +294,12 @@ def admin_update_user(
         if user.id == current_user.id and not user_in.is_active:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot deactivate your own admin account")
         user.is_active = user_in.is_active
-    if user_in.password:
-        user.password_hash = hash_password(user_in.password)
-    
+    if new_password is not None:
+        user.password_hash = hash_password(new_password)
+        db.add(ActivityLog(
+            user_id=current_user.id, action="admin_reset_password", resource_type="user", resource_id=str(user.id)
+        ))
+
     db.add(user)
     db.commit()
     db.refresh(user)

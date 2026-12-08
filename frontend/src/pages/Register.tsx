@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import { Button, Input, Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '../ui'
 import { useAuth } from '../ui/AuthContext'
+import { useEmailStatus } from '../ui/useEmailStatus'
 import { authService } from '../services/authService'
 
 function getMailboxInfo(email: string): { label: string; url: string } {
@@ -44,6 +45,27 @@ function getMailboxInfo(email: string): { label: string; url: string } {
 }
 
 export default function Register() {
+  const { data, isPending, isError } = useEmailStatus()
+  if (data?.configured) return <RegistrationForm />
+
+  return (
+    <Card className="mx-auto my-12 max-w-md">
+      <CardHeader>
+        <CardTitle>Create an account</CardTitle>
+        <CardDescription>
+          {isPending ? 'Checking registration availability…' : isError
+            ? 'Could not check registration availability. Try again later.'
+            : 'Contact your administrator to request an account.'}
+        </CardDescription>
+      </CardHeader>
+      <CardFooter>
+        <Link to="/login" className="text-sm font-semibold text-primary hover:underline">Back to sign in</Link>
+      </CardFooter>
+    </Card>
+  )
+}
+
+function RegistrationForm() {
   const [step, setStep] = useState<'details' | 'otp'>('details')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')

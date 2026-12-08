@@ -29,6 +29,7 @@ import {
 } from '../ui'
 import { useAuth } from '../ui/AuthContext'
 import { authService } from '../services/authService'
+import { useEmailStatus } from '../ui/useEmailStatus'
 
 function getMailboxInfo(email: string): { label: string; url: string } {
   const domain = email.split('@')[1]?.toLowerCase() || ''
@@ -59,6 +60,8 @@ export default function Login() {
   const [forgotInfo, setForgotInfo] = useState('')
 
   const { login, isLoading, isAuthenticated } = useAuth()
+  const { data: emailStatus } = useEmailStatus(!isAuthenticated)
+  const emailEnabled = emailStatus?.configured === true
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -226,13 +229,15 @@ export default function Login() {
                   <label className="text-xs font-bold text-foreground" htmlFor="password">
                     Password
                   </label>
-                  <button
-                    type="button"
-                    onClick={openForgotModal}
-                    className="text-xs text-purple-600 dark:text-purple-400 font-semibold hover:underline"
-                  >
-                    Forgot password?
-                  </button>
+                  {emailEnabled && (
+                    <button
+                      type="button"
+                      onClick={openForgotModal}
+                      className="text-xs text-purple-600 dark:text-purple-400 font-semibold hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  )}
                 </div>
                 <div className="relative">
                   <Input
@@ -274,10 +279,15 @@ export default function Login() {
 
           <CardFooter className="justify-center border-t border-border/50 px-6 py-5 mt-6">
             <p className="text-xs sm:text-sm text-muted-foreground">
-              Don't have an account?{' '}
-              <Link to="/register" className="text-purple-600 dark:text-purple-400 font-bold hover:underline">
-                Create one free
-              </Link>
+              {emailEnabled ? (
+                <>Don't have an account?{' '}
+                  <Link to="/register" className="text-purple-600 dark:text-purple-400 font-bold hover:underline">
+                    Create one free
+                  </Link>
+                </>
+              ) : emailStatus?.configured === false ? (
+                'Contact your administrator for an account or a password reset.'
+              ) : null}
             </p>
           </CardFooter>
         </Card>
@@ -285,7 +295,7 @@ export default function Login() {
 
       {/* Forgot Password OTP Modal */}
       <AnimatePresence>
-        {forgotModalOpen && (
+        {emailEnabled && forgotModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 20 }}

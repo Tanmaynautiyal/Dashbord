@@ -19,10 +19,12 @@ import {
 import { Button } from "./index";
 import { useTheme } from "./ThemeProvider";
 import { useAuth } from "./AuthContext";
+import { useEmailStatus } from "./useEmailStatus";
 
 export default function Navbar() {
   const { theme, setTheme } = useTheme();
   const { isAuthenticated, user, isAdmin, logout } = useAuth();
+  const { data: emailStatus } = useEmailStatus(!isAuthenticated);
   const location = useLocation();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -215,11 +217,13 @@ export default function Navbar() {
                   Log in
                 </Button>
               </Link>
-              <Link to="/register">
-                <Button size="sm" className="font-semibold">
-                  Get Started
-                </Button>
-              </Link>
+              {emailStatus?.configured && (
+                <Link to="/register">
+                  <Button size="sm" className="font-semibold">
+                    Get Started
+                  </Button>
+                </Link>
+              )}
             </div>
           )}
 
@@ -272,13 +276,15 @@ export default function Navbar() {
                       Log in
                     </Button>
                   </Link>
-                  <Link
-                    to="/register"
-                    className="flex-1"
-                    onClick={() => setMobileOpen(false)}
-                  >
-                    <Button className="w-full">Get Started</Button>
-                  </Link>
+                  {emailStatus?.configured && (
+                    <Link
+                      to="/register"
+                      className="flex-1"
+                      onClick={() => setMobileOpen(false)}
+                    >
+                      <Button className="w-full">Get Started</Button>
+                    </Link>
+                  )}
                 </div>
               )}
             </div>

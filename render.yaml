@@ -23,10 +23,7 @@ services:
         value: "30"
       - key: CORS_ALLOWED_ORIGINS
         sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
+      # Optional email auth: add RESEND_API_KEY and EMAIL_FROM in the Render Dashboard.
 
   - type: web
     name: dashbord-frontend

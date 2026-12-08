@@ -84,7 +84,7 @@ class Settings(BaseSettings):
 
     def validate_runtime(self) -> None:
         if self.production:
-            required = ("database_url", "jwt_secret_key", "cors_allowed_origins", "resend_api_key", "email_from")
+            required = ("database_url", "jwt_secret_key", "cors_allowed_origins")
             missing = [name.upper() for name in required if not getattr(self, name)]
             if missing:
                 raise ValueError("Missing production environment variables: " + ", ".join(missing))
@@ -92,7 +92,7 @@ class Settings(BaseSettings):
             key = self.jwt_secret_key.get_secret_value()
             if len(key.encode()) < 32 or len(set(key)) < 12 or key.startswith("replace-"):
                 raise ValueError("JWT_SECRET_KEY must be a randomly generated secret of at least 32 bytes.")
-        if self.resend_api_key:
+        if self.resend_api_key and self.email_from:
             key = self.resend_api_key.get_secret_value()
             if not key.startswith("re_") or len(key) < 12 or any(char.isspace() for char in key):
                 raise ValueError("RESEND_API_KEY must contain a valid Resend sending key.")

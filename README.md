@@ -6,16 +6,16 @@ A modern, full-stack platform built for developers to discover, bookmark, and ch
 
 ## ⚡ Tech Stack
 
-- **Backend**: FastAPI (Python 3.11), SQLAlchemy 2, PostgreSQL (Psycopg 3), Pydantic v2, Resend HTTPS, Argon2 / Pwdlib, PyJWT
+- **Backend**: FastAPI (Python 3.11), SQLAlchemy 2, PostgreSQL (Psycopg 3), Pydantic v2, optional Resend email, Argon2 / Pwdlib, PyJWT
 - **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, Framer Motion, TanStack Query, Lucide Icons, Recharts
 
 ---
 
 ## 🚀 Key Features
 
-1. **Email OTP Authentication**
-   - Two-step registration and password recovery using expiring, single-use codes delivered by Resend.
-   - Authenticated password changes and admin email delivery checks.
+1. **Account Authentication**
+   - Email and password sign-in with administrator-managed account creation and recovery.
+   - Optional self-service registration and recovery using single-use codes delivered by Resend.
 2. **AI Tools Catalog**
    - Curated directory of AI developer tools, chatbots, coding assistants, and agents.
    - Search, filter by category and pricing (Free, Freemium, Paid).
@@ -45,7 +45,7 @@ pip install -r requirements.txt
 
 # Copy example environment variables
 cp .env.example .env
-# Configure Resend in .env for registration and password recovery
+# Optionally configure Resend for self-service registration and recovery
 
 # Run the backend server
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000

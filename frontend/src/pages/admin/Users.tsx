@@ -20,6 +20,7 @@ function UserFormModal({
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
   const [password, setPassword] = useState('')
+  const [adminPassword, setAdminPassword] = useState('')
   const [role, setRole] = useState(user?.role ?? 'user')
   const [isActive, setIsActive] = useState(user?.is_active ?? true)
   const [error, setError] = useState('')
@@ -27,19 +28,19 @@ function UserFormModal({
   const mutation = useMutation({
     mutationFn: async () => {
       if (user) {
-        const payload: any = {
+        const payload = {
           name: name.trim(),
           email: email.trim(),
           role,
           is_active: isActive,
+          ...(password ? { password, admin_password: adminPassword } : {}),
         }
-        if (password.trim()) payload.password = password.trim()
         return await adminService.updateUser(user.id, payload)
       } else {
         return await adminService.createUser({
           name: name.trim(),
           email: email.trim(),
-          password: password.trim(),
+          password,
           role,
           is_active: isActive,
         })
@@ -79,7 +80,7 @@ function UserFormModal({
               setError('')
               mutation.mutate()
             }}
-            className="p-6 space-y-4"
+            className="p-6 space-y-4 max-h-[90dvh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-2 border-b border-border/50">
               <h3 className="text-xl font-bold flex items-center gap-2">
@@ -123,17 +124,36 @@ function UserFormModal({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-sm font-semibold">
+              <label className="text-sm font-semibold" htmlFor="account-password">
                 {user ? 'New Password (leave blank to keep current)' : 'Password *'}
               </label>
               <Input
+                id="account-password"
                 type="password"
+                autoComplete="new-password"
+                minLength={12}
+                maxLength={64}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={user ? '••••••••' : 'Minimum 12 characters'}
                 required={!user}
               />
             </div>
+
+            {user && password && (
+              <div className="space-y-1.5">
+                <label htmlFor="admin-password" className="text-sm font-semibold">Your administrator password</label>
+                <Input
+                  id="admin-password"
+                  type="password"
+                  autoComplete="current-password"
+                  maxLength={64}
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  required
+                />
+              </div>
+            )}
 
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-1.5">

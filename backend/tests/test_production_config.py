@@ -18,8 +18,6 @@ def production_settings(**overrides):
         "database_url": "postgres://test_role:example%40value@db.example.com/test_db?channel_binding=require",
         "jwt_secret_key": secrets.token_urlsafe(48),
         "cors_allowed_origins": "https://app.example.com, https://admin.example.com",
-        "resend_api_key": "re_" + secrets.token_urlsafe(20),
-        "email_from": "accounts@example.com",
     }
     return Settings(**(values | overrides))
 
@@ -33,8 +31,24 @@ def test_production_import_fails_clearly_without_environment():
     )
     assert result.returncode != 0
     assert "Missing production environment variables" in result.stderr
-    for variable in ("DATABASE_URL", "JWT_SECRET_KEY", "CORS_ALLOWED_ORIGINS", "RESEND_API_KEY", "EMAIL_FROM"):
+    for variable in ("DATABASE_URL", "JWT_SECRET_KEY", "CORS_ALLOWED_ORIGINS"):
         assert variable in result.stderr
+    assert "RESEND_API_KEY" not in result.stderr and "EMAIL_FROM" not in result.stderr
+
+
+def test_production_import_succeeds_without_resend():
+    env = dict(
+        os.environ, APP_ENV="production",
+        DATABASE_URL="postgresql://test_role:example@db.example.com/test_db",
+        JWT_SECRET_KEY=secrets.token_urlsafe(48),
+        CORS_ALLOWED_ORIGINS="https://app.example.com",
+    )
+    result = subprocess.run(
+        [sys.executable, "-c",
+         "from app.core.config import Settings; Settings.model_config['env_file'] = None; import app.main"],
+        cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 @pytest.mark.parametrize("override", [

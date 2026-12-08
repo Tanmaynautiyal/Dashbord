@@ -28,6 +28,7 @@ import {
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, Button, Input } from '../ui'
 import { useAuth } from '../ui/AuthContext'
+import { useEmailStatus } from '../ui/useEmailStatus'
 import { useQuery } from '@tanstack/react-query'
 import { toolsService, type AITool } from '../services/toolsService'
 import { authService } from '../services/authService'
@@ -185,11 +186,7 @@ export default function Profile() {
   const [passwordError, setPasswordError] = useState('')
   const [passwordSuccess, setPasswordSuccess] = useState('')
 
-  const { data: emailStatus, isError: emailStatusError } = useQuery({
-    queryKey: ['email-status'],
-    queryFn: authService.getEmailStatus,
-    enabled: user?.role === 'admin' && activeTab === 'email',
-  })
+  const { data: emailStatus, isError: emailStatusError } = useEmailStatus(user?.role === 'admin' && activeTab === 'email')
   const [testLoading, setTestLoading] = useState(false)
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
 
@@ -600,7 +597,7 @@ export default function Profile() {
           <CardContent className="space-y-4">
             <p className="text-sm text-muted-foreground">
               {emailStatusError ? 'Could not load email configuration.' : emailStatus?.configured
-                ? 'Resend is configured.' : emailStatus ? 'Resend is unavailable.' : 'Checking configuration…'}
+                ? 'Resend is configured.' : emailStatus ? 'Email delivery is disabled.' : 'Checking configuration…'}
             </p>
             <Button type="button" onClick={handleTestEmail} disabled={testLoading || !emailStatus?.configured}>
               <Send className="w-4 h-4 mr-2" />

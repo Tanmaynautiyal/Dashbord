@@ -4,6 +4,7 @@ import { motion } from 'framer-motion'
 import { ArrowRight, Sparkles, TrendingUp, Brain, Zap, Code, Box, Cpu, Globe, Shield, Star, RefreshCw, CheckCircle } from 'lucide-react'
 import { Button, Card, CardContent } from '../ui'
 import { toolsService, type AITool } from '../services/toolsService'
+import { useEmailStatus } from '../ui/useEmailStatus'
 
 const fadeUp = {
   hidden: { opacity: 0, y: 35 },
@@ -33,6 +34,9 @@ const STATS = [
 ]
 
 export default function Home() {
+  const { data: emailStatus } = useEmailStatus()
+  const accountLink = emailStatus?.configured ? '/register' : '/login'
+  const accountLabel = emailStatus?.configured ? 'Get Started Free' : 'Sign In'
   const [tools, setTools] = React.useState<AITool[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState(false)
@@ -149,9 +153,9 @@ export default function Home() {
               <ArrowRight className="ml-2 w-5 h-5 transition-transform group-hover:translate-x-1" />
             </Button>
           </Link>
-          <Link to="/register" className="w-full sm:w-auto">
+          <Link to={accountLink} className="w-full sm:w-auto">
             <Button size="lg" variant="outline" className="w-full sm:w-auto h-13 px-8 text-base font-bold glass-card">
-              Get Started Free
+              {accountLabel}
             </Button>
           </Link>
         </motion.div>
@@ -415,9 +419,9 @@ export default function Home() {
             <p className="text-white/90 text-sm sm:text-base mb-8 max-w-xl mx-auto">
               Join developers discovering AI tools, mastering programming, and building faster.
             </p>
-            <Link to="/register">
+            <Link to={accountLink}>
               <Button size="lg" className="h-13 px-9 text-base font-bold bg-white text-purple-700 hover:bg-white/90 shadow-2xl hover:scale-105 transition-all">
-                Get Started Free
+                {accountLabel}
                 <ArrowRight className="ml-2 w-5 h-5" />
               </Button>
             </Link>

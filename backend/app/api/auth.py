@@ -81,8 +81,16 @@ def email_status() -> dict[str, bool | str]:
     return {"configured": configured, "mode": "resend" if configured else "unavailable"}
 
 
-@router.post("/register", response_model=RegisterInitiateResponse, status_code=202)
-@router.post("/register-otp", response_model=RegisterInitiateResponse)
+def require_email_auth() -> None:
+    if not is_email_configured():
+        raise HTTPException(503, "Self-service registration and recovery are unavailable. Contact your administrator.")
+
+
+_EMAIL_AUTH = [Depends(require_email_auth)]
+
+
+@router.post("/register", dependencies=_EMAIL_AUTH, response_model=RegisterInitiateResponse, status_code=202)
+@router.post("/register-otp", dependencies=_EMAIL_AUTH, response_model=RegisterInitiateResponse)
 def request_registration_otp(
     request_data: RegisterInitiateRequest, request: Request, db: Session = Depends(get_db),
 ) -> RegisterInitiateResponse:
@@ -98,7 +106,7 @@ def request_registration_otp(
     return RegisterInitiateResponse(message="Verification code sent to your email.", email=request_data.email)
 
 
-@router.post("/verify-registration-otp", response_model=LoginResponse)
+@router.post("/verify-registration-otp", dependencies=_EMAIL_AUTH, response_model=LoginResponse)
 def verify_registration_otp(
     verify_data: RegisterVerifyRequest, request: Request, db: Session = Depends(get_db),
 ) -> LoginResponse:
@@ -145,7 +153,7 @@ def login_user(credentials: UserLogin, request: Request, db: Session = Depends(g
     return LoginResponse(message="Login successful.", access_token=token, user=user)
 
 
-@router.post("/forgot-password", response_model=ForgotPasswordResponse)
+@router.post("/forgot-password", dependencies=_EMAIL_AUTH, response_model=ForgotPasswordResponse)
 def forgot_password(
     request_data: ForgotPasswordRequest, request: Request, db: Session = Depends(get_db),
 ) -> ForgotPasswordResponse:
@@ -165,7 +173,7 @@ def forgot_password(
     )
 
 
-@router.post("/reset-password")
+@router.post("/reset-password", dependencies=_EMAIL_AUTH)
 def reset_password(
     reset_data: ResetPasswordRequest, request: Request, db: Session = Depends(get_db),
 ) -> dict[str, str]:
