@@ -6,7 +6,7 @@ import { Activity, AlertTriangle, Bell, BookOpen, Calendar, Download, Plus, Refr
 import { Button, Card, CardContent, CardHeader, CardTitle } from '../../ui'
 import { useAuth } from '../../ui/AuthContext'
 import { adminService } from '../../services/adminService'
-import { notificationService, type NotificationItem } from '../../services/notificationService'
+import { notificationQueryKey, notificationService } from '../../services/notificationService'
 
 const COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6']
 
@@ -144,7 +144,7 @@ function LearningChart({ data }: { data: any[] }) {
 }
 
 export default function AdminDashboard() {
-  const { isAdmin } = useAuth()
+  const { isAdmin, user } = useAuth()
 
   const statsQuery = useQuery({ queryKey: ['admin-stats'], queryFn: adminService.getStats, enabled: isAdmin, retry: 1 })
   const usersQuery = useQuery({ queryKey: ['admin-users'], queryFn: adminService.getUsers, enabled: isAdmin, retry: 1 })
@@ -200,19 +200,12 @@ export default function AdminDashboard() {
   const totalPages = Math.max(1, Math.ceil(visibleUsers.length / pageSize))
   const pagedUsers = visibleUsers.slice((page - 1) * pageSize, page * pageSize)
 
-  const { data: notificationsData } = useQuery({
-    queryKey: ['notifications'],
-    queryFn: () => notificationService.getNotifications(),
+  const { data: notificationsData, isPending: notificationsLoading, isError: notificationsFailed } = useQuery({
+    queryKey: notificationQueryKey(user?.id),
+    queryFn: ({ signal }) => notificationService.getNotifications(undefined, signal),
+    enabled: !!user,
   })
-
-  const notifications = (notificationsData && notificationsData.length > 0)
-    ? notificationsData.slice(0, 4)
-    : [
-        { id: '1', title: 'DeepSeek-R1 Open Reasoning Model Released', detail: 'Matches OpenAI o1 on math & code with open weights at 95% lower cost.', unread: true },
-        { id: '2', title: 'Claude 3.7 Sonnet & Hybrid Reasoning GA', detail: 'Dynamic thinking tokens up to 128k for agentic coding.', unread: true },
-        { id: '3', title: 'Cursor & Windsurf: Agentic IDE Evolution', detail: 'Multi-file diffs and terminal tool agents for modern devs.', unread: true },
-        { id: '4', title: 'Next.js 15 & React 19 Official Production GA', detail: 'Turbopack default with 53% faster compile times.', unread: false },
-      ]
+  const notifications = notificationsData?.slice(0, 4) ?? []
 
   const searchSuggestions = ['AI tools', 'Python workflows', 'RAG articles', 'Learning roadmap']
 
@@ -361,6 +354,12 @@ export default function AdminDashboard() {
             </Link>
           </CardHeader>
           <CardContent className="space-y-3">
+            {notifications.length === 0 && (
+              <p className="text-sm text-muted-foreground">
+                {notificationsLoading ? 'Loading notifications…' : notificationsFailed
+                  ? 'Could not load notifications.' : 'No notifications.'}
+              </p>
+            )}
             {notifications.map((item) => (
               <div key={item.id} className="rounded-lg border border-border/50 bg-secondary/20 p-3">
                 <div className="flex items-center justify-between gap-2">

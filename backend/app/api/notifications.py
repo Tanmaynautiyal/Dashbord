@@ -1,13 +1,15 @@
-from datetime import datetime, timezone
 from typing import List, Optional
-from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.dependencies.database import get_db
 from app.dependencies.auth import get_current_user
+from app.models.notification import UserNotificationState
 from app.models.user import User
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
@@ -33,7 +35,7 @@ class NotificationActionResponse(BaseModel):
 
 
 # Real, authoritative curated feed of AI tools, tech releases, and platform updates
-REAL_NOTIFICATIONS: List[dict] = [
+_NOTIFICATIONS = (
     {
         "id": "notif-1",
         "category": "ai_tool",
@@ -151,27 +153,58 @@ REAL_NOTIFICATIONS: List[dict] = [
         "action_url": "/dashboard",
         "action_label": "Practice DevOps Quiz",
     },
-]
+)
+_NOTIFICATIONS_BY_ID = {item["id"]: item for item in _NOTIFICATIONS}
+_STATE_KEY = (UserNotificationState.user_id, UserNotificationState.notification_id)
+
+
+def notification_insert(db: Session):
+    insert = postgres_insert if db.get_bind().dialect.name == "postgresql" else sqlite_insert
+    return insert(UserNotificationState)
 
 
 @router.get("", response_model=List[NotificationItem])
 def get_notifications(
+    response: Response,
     category: Optional[str] = Query(None),
     unread_only: bool = Query(False),
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    results = list(REAL_NOTIFICATIONS)
-    if category and category != "all":
-        results = [n for n in results if n["category"] == category]
-    if unread_only:
-        results = [n for n in results if n["unread"]]
+    response.headers["Cache-Control"] = "private, no-store"
+    states = {
+        state.notification_id: state for state in db.scalars(
+            select(UserNotificationState).where(UserNotificationState.user_id == current_user.id)
+        )
+    }
+    results = []
+    for item in _NOTIFICATIONS:
+        if category and category != "all" and item["category"] != category:
+            continue
+        state = states.get(item["id"])
+        if state is not None and state.dismissed:
+            continue
+        unread = state.unread if state is not None else item["unread"]
+        if not unread_only or unread:
+            results.append({**item, "unread": unread})
     return results
 
 
 @router.post("/mark-all-read", response_model=NotificationActionResponse)
-def mark_all_read(current_user: User = Depends(get_current_user)):
-    for n in REAL_NOTIFICATIONS:
-        n["unread"] = False
+def mark_all_read(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    statement = notification_insert(db).values([
+        {"user_id": current_user.id, "notification_id": item["id"], "unread": False}
+        for item in _NOTIFICATIONS
+    ])
+    db.execute(statement.on_conflict_do_update(
+        index_elements=_STATE_KEY,
+        set_={"unread": False},
+        where=UserNotificationState.dismissed.is_(False),
+    ))
+    db.commit()
     return {"success": True, "message": "All notifications marked as read."}
 
 
@@ -179,10 +212,20 @@ def mark_all_read(current_user: User = Depends(get_current_user)):
 def toggle_notification_read(
     notification_id: str,
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    for n in REAL_NOTIFICATIONS:
-        if n["id"] == notification_id:
-            n["unread"] = not n["unread"]
+    item = _NOTIFICATIONS_BY_ID.get(notification_id)
+    if item is not None:
+        statement = notification_insert(db).values(
+            user_id=current_user.id, notification_id=notification_id, unread=not item["unread"],
+        )
+        updated = db.scalar(statement.on_conflict_do_update(
+            index_elements=_STATE_KEY,
+            set_={"unread": ~UserNotificationState.unread},
+            where=UserNotificationState.dismissed.is_(False),
+        ).returning(UserNotificationState.notification_id))
+        if updated is not None:
+            db.commit()
             return {"success": True, "message": "Notification read status updated."}
     raise HTTPException(status_code=404, detail="Notification not found.")
 
@@ -191,7 +234,16 @@ def toggle_notification_read(
 def delete_notification(
     notification_id: str,
     current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    global REAL_NOTIFICATIONS
-    REAL_NOTIFICATIONS = [n for n in REAL_NOTIFICATIONS if n["id"] != notification_id]
+    item = _NOTIFICATIONS_BY_ID.get(notification_id)
+    if item is not None:
+        statement = notification_insert(db).values(
+            user_id=current_user.id, notification_id=notification_id, unread=item["unread"], dismissed=True,
+        )
+        db.execute(statement.on_conflict_do_update(
+            index_elements=_STATE_KEY,
+            set_={"dismissed": True},
+        ))
+        db.commit()
     return {"success": True, "message": "Notification dismissed."}

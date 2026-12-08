@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bell,
   CheckCheck,
@@ -14,8 +15,9 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle, Button } from '../../ui';
-import { notificationService, type NotificationItem } from '../../services/notificationService';
+import { notificationQueryKey, notificationService } from '../../services/notificationService';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../../ui/AuthContext';
 
 const CATEGORY_TABS = [
   { key: 'all', label: 'All Updates', icon: Bell },
@@ -25,37 +27,23 @@ const CATEGORY_TABS = [
 ];
 
 export default function AdminNotifications() {
-  const [items, setItems] = useState<NotificationItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const queryKey = notificationQueryKey(user?.id);
+  const { data: items = [], isPending: loading, isRefetching: refreshing, refetch } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => notificationService.getNotifications(undefined, signal),
+    enabled: !!user,
+  });
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [unreadOnly, setUnreadOnly] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
 
-  const loadNotifications = async () => {
-    try {
-      const data = await notificationService.getNotifications();
-      setItems(data);
-    } catch (e) {
-      console.error('Failed to load notifications:', e);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
-
-  useEffect(() => {
-    loadNotifications();
-  }, []);
-
-  const handleRefresh = () => {
-    setRefreshing(true);
-    loadNotifications();
-  };
+  const handleRefresh = () => { void refetch(); };
 
   const markAllRead = async () => {
     try {
       await notificationService.markAllRead();
-      setItems(prev => prev.map(item => ({ ...item, unread: false })));
+      await queryClient.invalidateQueries({ queryKey });
     } catch (e) {
       console.error(e);
     }
@@ -64,9 +52,7 @@ export default function AdminNotifications() {
   const toggleRead = async (id: string) => {
     try {
       await notificationService.toggleRead(id);
-      setItems(prev =>
-        prev.map(item => (item.id === id ? { ...item, unread: !item.unread } : item))
-      );
+      await queryClient.invalidateQueries({ queryKey });
     } catch (e) {
       console.error(e);
     }
@@ -75,7 +61,7 @@ export default function AdminNotifications() {
   const deleteItem = async (id: string) => {
     try {
       await notificationService.deleteNotification(id);
-      setItems(prev => prev.filter(item => item.id !== id));
+      await queryClient.invalidateQueries({ queryKey });
     } catch (e) {
       console.error(e);
     }

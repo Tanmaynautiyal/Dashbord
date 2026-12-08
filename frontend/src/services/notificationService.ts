@@ -14,9 +14,11 @@ export interface NotificationItem {
   action_label?: string;
 }
 
+export const notificationQueryKey = (userId?: string) => ['notifications', userId] as const;
+
 export const notificationService = {
-  getNotifications: async (params?: { category?: string; unread_only?: boolean }): Promise<NotificationItem[]> => {
-    const response = await api.get('/notifications', { params });
+  getNotifications: async (params?: { category?: string; unread_only?: boolean }, signal?: AbortSignal): Promise<NotificationItem[]> => {
+    const response = await api.get('/notifications', { params, signal });
     return response.data;
   },
 
