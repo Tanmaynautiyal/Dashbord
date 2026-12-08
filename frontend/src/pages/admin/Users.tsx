@@ -130,7 +130,7 @@ function UserFormModal({
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={user ? '••••••••' : 'Minimum 6 characters'}
+                placeholder={user ? '••••••••' : 'Minimum 12 characters'}
                 required={!user}
               />
             </div>

@@ -109,7 +109,7 @@ CRITICAL INSTRUCTIONS:
     bot_reply = "I'm sorry, I couldn't process that right now. Please check back in a moment."
 
     try:
-        api_key = settings.ai_api_key.get_secret_value() if hasattr(settings.ai_api_key, "get_secret_value") else str(settings.ai_api_key or "")
+        api_key = settings.ai_api_key.get_secret_value() if settings.ai_api_key else ""
         if not api_key:
             raise ValueError("AI API key is missing")
         
@@ -126,9 +126,9 @@ CRITICAL INSTRUCTIONS:
         if response.choices:
             bot_reply = response.choices[0].message.content
             
-    except Exception as e:
-        logger.error(f"Error calling OpenAI API: {str(e)}")
-        bot_reply = f"DevAI Assistant: I'm currently unable to connect to the AI model ({str(e)[:50]}). Please try again shortly."
+    except Exception:
+        logger.warning("AI provider request failed.")
+        bot_reply = "DevAI Assistant: I'm currently unable to connect to the AI model. Please try again shortly."
     
     bot_msg = ChatMessage(
         user_id=current_user.id,

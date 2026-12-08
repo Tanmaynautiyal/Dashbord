@@ -129,8 +129,8 @@ export default function Login() {
       setForgotError('Please enter the OTP code.')
       return
     }
-    if (forgotNewPassword.length < 6) {
-      setForgotError('New password must be at least 6 characters.')
+    if (forgotNewPassword.length < 12) {
+      setForgotError('New password must be at least 12 characters.')
       return
     }
 
@@ -394,7 +394,7 @@ export default function Login() {
                             value={forgotNewPassword}
                             onChange={(e) => setForgotNewPassword(e.target.value)}
                             required
-                            placeholder="At least 6 characters"
+                            placeholder="At least 12 characters"
                             className="h-11 rounded-xl bg-card border-border/70 pr-11 text-sm"
                           />
                           <button
@@ -410,7 +410,7 @@ export default function Login() {
                       <Button
                         type="submit"
                         className="w-full h-11 font-bold shadow-lg shadow-purple-500/25 bg-gradient-to-r from-purple-600 to-indigo-600"
-                        disabled={forgotLoading || forgotOtp.length < 4 || forgotNewPassword.length < 6}
+                        disabled={forgotLoading || forgotOtp.length !== 6 || forgotNewPassword.length < 12}
                       >
                         {forgotLoading ? (
                           <>

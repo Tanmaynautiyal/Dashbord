@@ -6,7 +6,7 @@ This repository is pre-configured with **`vercel.json`** for seamless React Vite
 
 ## Architecture Overview
 - **Frontend (React + Vite)**: Deployed on **Vercel** for lightning-fast global CDN delivery.
-- **Backend (FastAPI + PostgreSQL + SMTP)**: Deployed on **Render** (or Railway/VPS) as configured in [`render.yaml`](./render.yaml).
+- **Backend (FastAPI + Neon + Resend)** runs on Render. Set the Vercel frontend URL as an explicit backend origin in `CORS_ALLOWED_ORIGINS`.
 
 ---
 

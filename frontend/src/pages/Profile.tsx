@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -19,21 +19,18 @@ import {
   Sparkles,
   Lock,
   KeyRound,
-  Server,
   Send,
   CheckCircle2,
   AlertCircle,
   Eye,
   EyeOff,
   Loader2,
-  RefreshCw,
-  HelpCircle,
 } from 'lucide-react'
 import { Card, CardHeader, CardTitle, CardContent, CardDescription, Button, Input } from '../ui'
 import { useAuth } from '../ui/AuthContext'
 import { useQuery } from '@tanstack/react-query'
 import { toolsService, type AITool } from '../services/toolsService'
-import { authService, type SMTPConfigInfo, type SMTPConfigUpdate } from '../services/authService'
+import { authService } from '../services/authService'
 import ChatWidget from '../components/ChatWidget'
 
 const AVATAR_COLORS: Record<string, string> = {
@@ -148,10 +145,10 @@ function ToolChatModal({ tool, onClose }: { tool: AITool; onClose: () => void })
 
 /* ─── Profile Page ──────────────────────────────────────────────────────── */
 export default function Profile() {
-  const { user } = useAuth()
+  const { user, setSession } = useAuth()
   const navigate = useNavigate()
   const [selectedTool, setSelectedTool] = useState<AITool | null>(null)
-  const [activeTab, setActiveTab] = useState<'bookmarks' | 'security' | 'smtp'>('bookmarks')
+  const [activeTab, setActiveTab] = useState<'bookmarks' | 'security' | 'email'>('bookmarks')
 
   // Load bookmark IDs from localStorage
   const [bookmarkIds, setBookmarkIds] = useState<string[]>(() => {
@@ -188,54 +185,13 @@ export default function Profile() {
   const [passwordError, setPasswordError] = useState('')
   const [passwordSuccess, setPasswordSuccess] = useState('')
 
-  // SMTP Settings State
-  const [smtpConfig, setSmtpConfig] = useState<SMTPConfigInfo | null>(null)
-  const [smtpServer, setSmtpServer] = useState('smtp.gmail.com')
-  const [smtpPort, setSmtpPort] = useState(587)
-  const [smtpUsername, setSmtpUsername] = useState('')
-  const [smtpPassword, setSmtpPassword] = useState('')
-  const [smtpFrom, setSmtpFrom] = useState('noreply@devproductivity.com')
-  const [smtpFromName, setSmtpFromName] = useState('Dev Productivity')
-  const [smtpStartTLS, setSmtpStartTLS] = useState(true)
-  const [smtpSSL, setSmtpSSL] = useState(false)
-  const [showSmtpPassword, setShowSmtpPassword] = useState(false)
-  const [smtpLoading, setSmtpLoading] = useState(false)
-  const [smtpSaving, setSmtpSaving] = useState(false)
-  const [smtpError, setSmtpError] = useState('')
-  const [smtpSuccess, setSmtpSuccess] = useState('')
-
-  // SMTP Test State
-  const [testEmail, setTestEmail] = useState(user?.email || '')
+  const { data: emailStatus, isError: emailStatusError } = useQuery({
+    queryKey: ['email-status'],
+    queryFn: authService.getEmailStatus,
+    enabled: user?.role === 'admin' && activeTab === 'email',
+  })
   const [testLoading, setTestLoading] = useState(false)
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
-
-  // Load SMTP Settings
-  useEffect(() => {
-    let cancelled = false
-    setSmtpLoading(true)
-    authService
-      .getSmtpSettings()
-      .then((cfg) => {
-        if (!cancelled) {
-          setSmtpConfig(cfg)
-          setSmtpServer(cfg.mail_server || 'smtp.gmail.com')
-          setSmtpPort(cfg.mail_port || 587)
-          setSmtpUsername(cfg.mail_username || '')
-          setSmtpFrom(cfg.mail_from || 'noreply@devproductivity.com')
-          setSmtpFromName(cfg.mail_from_name || 'Dev Productivity')
-          setSmtpStartTLS(cfg.mail_starttls)
-          setSmtpSSL(cfg.mail_ssl_tls)
-          setSmtpLoading(false)
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setSmtpLoading(false)
-      })
-
-    return () => {
-      cancelled = true
-    }
-  }, [])
 
   // Handle Password Change
   const handlePasswordChange = async (e: React.FormEvent) => {
@@ -247,14 +203,15 @@ export default function Profile() {
       setPasswordError('New passwords do not match.')
       return
     }
-    if (newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters.')
+    if (newPassword.length < 12) {
+      setPasswordError('New password must be at least 12 characters.')
       return
     }
 
     setPasswordLoading(true)
     try {
       const res = await authService.changePassword(currentPassword, newPassword)
+      setSession(res.access_token, res.user)
       setPasswordSuccess(res.message || 'Password changed successfully!')
       setCurrentPassword('')
       setNewPassword('')
@@ -266,54 +223,16 @@ export default function Profile() {
     }
   }
 
-  // Handle Save SMTP Settings
-  const handleSaveSmtp = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setSmtpError('')
-    setSmtpSuccess('')
-    setTestResult(null)
-
-    setSmtpSaving(true)
-    try {
-      const payload: SMTPConfigUpdate = {
-        mail_server: smtpServer,
-        mail_port: Number(smtpPort),
-        mail_username: smtpUsername,
-        mail_from: smtpFrom,
-        mail_from_name: smtpFromName,
-        mail_starttls: smtpStartTLS,
-        mail_ssl_tls: smtpSSL,
-      }
-      if (smtpPassword.trim()) {
-        payload.mail_password = smtpPassword.trim()
-      }
-
-      const updated = await authService.updateSmtpSettings(payload)
-      setSmtpConfig(updated)
-      setSmtpSuccess('SMTP configuration updated successfully! Credentials saved.')
-      setSmtpPassword('')
-    } catch (err: any) {
-      setSmtpError(err?.response?.data?.detail || 'Failed to save SMTP settings.')
-    } finally {
-      setSmtpSaving(false)
-    }
-  }
-
-  // Handle Test SMTP Send
-  const handleTestSmtp = async () => {
-    if (!testEmail.trim()) {
-      setTestResult({ success: false, message: 'Please enter a valid destination email.' })
-      return
-    }
+  const handleTestEmail = async () => {
     setTestLoading(true)
     setTestResult(null)
     try {
-      const res = await authService.testSmtp(testEmail.trim())
-      setTestResult({ success: true, message: res.message || 'Test email dispatched successfully!' })
+      const res = await authService.testEmail()
+      setTestResult({ success: true, message: res.message })
     } catch (err: any) {
       setTestResult({
         success: false,
-        message: err?.response?.data?.detail || 'SMTP test failed. Check your credentials and server port.',
+        message: err?.response?.data?.detail || 'Could not send a test email.',
       })
     } finally {
       setTestLoading(false)
@@ -398,20 +317,17 @@ export default function Profile() {
                 Change Password
               </button>
 
-              <button
-                onClick={() => setActiveTab('smtp')}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                  activeTab === 'smtp'
-                    ? 'bg-purple-600 text-white shadow-md shadow-purple-500/25'
-                    : 'bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary'
-                }`}
-              >
-                <Server className="w-4 h-4" />
-                SMTP & Gmail Settings
-                {smtpConfig?.is_configured && (
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                )}
-              </button>
+              {user?.role === 'admin' && (
+                <button
+                  onClick={() => setActiveTab('email')}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+                    activeTab === 'email' ? 'bg-purple-600 text-white' : 'bg-secondary/60 text-muted-foreground'
+                  }`}
+                >
+                  <Mail className="w-4 h-4" />
+                  Email Delivery
+                </button>
+              )}
             </div>
           </CardContent>
         </Card>
@@ -626,7 +542,7 @@ export default function Profile() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       required
-                      placeholder="At least 6 characters"
+                      placeholder="At least 12 characters"
                       className="h-11 rounded-xl bg-card border-border/70 pr-11 text-sm"
                     />
                     <button
@@ -675,329 +591,28 @@ export default function Profile() {
         </motion.div>
       )}
 
-      {/* ── Tab 3: SMTP / Gmail Configuration Section ─────────────────── */}
-      {activeTab === 'smtp' && (
-        <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-          <Card className="glass-card border border-border/70 rounded-3xl">
-            <CardHeader className="pb-4 border-b border-border/50">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <CardTitle className="flex items-center gap-2 text-lg font-black">
-                    <Server className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                    SMTP & Gmail Email Configuration
-                  </CardTitle>
-                  <CardDescription className="text-xs">
-                    Configure your mail server and Gmail app password to deliver real verification OTPs
-                  </CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`text-xs px-3 py-1 rounded-full font-bold flex items-center gap-1.5 ${
-                      smtpConfig?.is_configured
-                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-                    }`}
-                  >
-                    <span
-                      className={`w-2 h-2 rounded-full ${
-                        smtpConfig?.is_configured ? 'bg-emerald-500' : 'bg-amber-500'
-                      }`}
-                    />
-                    {smtpConfig?.is_configured ? 'Live SMTP Ready' : 'Dev Console Mode'}
-                  </span>
-                </div>
-              </div>
-            </CardHeader>
-
-            <CardContent className="pt-6 space-y-6">
-              {/* Helpful Gmail instructions banner */}
-              <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-xs space-y-2">
-                <div className="flex items-center gap-2 font-bold text-purple-400">
-                  <HelpCircle className="w-4 h-4" />
-                  <span>How to use Gmail SMTP:</span>
-                </div>
-                <ul className="list-disc list-inside space-y-1 text-muted-foreground">
-                  <li>
-                    Server: <code className="text-foreground font-mono">smtp.gmail.com</code> | Port:{' '}
-                    <code className="text-foreground font-mono">587</code> (STARTTLS)
-                  </li>
-                  <li>Mail Username: Your full Gmail address (e.g. yourname@gmail.com)</li>
-                  <li>
-                    Mail Password: Use a <strong>16-character App Password</strong> generated from{' '}
-                    <a
-                      href="https://myaccount.google.com/apppasswords"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-purple-400 underline font-semibold inline-flex items-center gap-0.5"
-                    >
-                      Google Security &gt; App Passwords <ExternalLink className="w-3 h-3" />
-                    </a>
-                  </li>
-                  <li>
-                    If credentials are blank, the backend automatically uses <strong>Safe Dev Mode</strong> and logs OTPs
-                    to stdout and local responses so you're never blocked!
-                  </li>
-                </ul>
-              </div>
-
-              {smtpError && (
-                <div className="flex items-center gap-2 text-xs sm:text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-xl px-4 py-3">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{smtpError}</span>
-                </div>
-              )}
-
-              {smtpSuccess && (
-                <div className="flex items-center gap-2 text-xs sm:text-sm text-emerald-500 bg-emerald-500/10 border border-emerald-500/20 rounded-xl px-4 py-3">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>{smtpSuccess}</span>
-                </div>
-              )}
-
-              {/* Provider Quick Presets */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-foreground block">Quick Provider Presets</label>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSmtpServer('smtp.gmail.com')
-                      setSmtpPort(587)
-                      setSmtpStartTLS(true)
-                      setSmtpSSL(false)
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                      smtpServer === 'smtp.gmail.com'
-                        ? 'bg-purple-600/20 border-purple-500 text-purple-300'
-                        : 'bg-secondary/40 border-border/70 text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    🔴 Gmail (smtp.gmail.com:587)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSmtpServer('smtp.office365.com')
-                      setSmtpPort(587)
-                      setSmtpStartTLS(true)
-                      setSmtpSSL(false)
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                      smtpServer === 'smtp.office365.com'
-                        ? 'bg-purple-600/20 border-purple-500 text-purple-300'
-                        : 'bg-secondary/40 border-border/70 text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    🔵 Outlook (smtp.office365.com:587)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSmtpServer('smtp.mail.yahoo.com')
-                      setSmtpPort(587)
-                      setSmtpStartTLS(true)
-                      setSmtpSSL(false)
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all border ${
-                      smtpServer === 'smtp.mail.yahoo.com'
-                        ? 'bg-purple-600/20 border-purple-500 text-purple-300'
-                        : 'bg-secondary/40 border-border/70 text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    🟣 Yahoo Mail (smtp.mail.yahoo.com:587)
-                  </button>
-                </div>
-              </div>
-
-              {/* Notice if Gmail is selected with a non-gmail username */}
-              {smtpServer === 'smtp.gmail.com' && smtpUsername && !smtpUsername.toLowerCase().includes('@gmail') && !smtpUsername.toLowerCase().includes('@googlemail') && (
-                <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-300 flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-                  <div>
-                    <strong className="block font-bold mb-0.5">Gmail Authentication Notice:</strong>
-                    Because SMTP Server is set to <code className="font-mono text-amber-200">smtp.gmail.com</code>, your <strong>Mail Username</strong> must be your real personal Google account (e.g. <code className="font-mono text-amber-200">yourname@gmail.com</code>) that generated your 16-letter App Password, not a custom domain like <code className="font-mono text-amber-200">noreply@devproductivity.com</code>.
-                  </div>
-                </div>
-              )}
-
-              <form onSubmit={handleSaveSmtp} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground">SMTP Server Host</label>
-                  <Input
-                    type="text"
-                    value={smtpServer}
-                    onChange={(e) => setSmtpServer(e.target.value)}
-                    placeholder="smtp.gmail.com"
-                    required
-                    className="h-11 rounded-xl bg-card border-border/70 text-sm font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground">SMTP Port</label>
-                  <Input
-                    type="number"
-                    value={smtpPort}
-                    onChange={(e) => setSmtpPort(Number(e.target.value))}
-                    placeholder="587"
-                    required
-                    className="h-11 rounded-xl bg-card border-border/70 text-sm font-mono"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground">Mail Username / Gmail</label>
-                  <Input
-                    type="text"
-                    value={smtpUsername}
-                    onChange={(e) => setSmtpUsername(e.target.value)}
-                    placeholder="username@gmail.com"
-                    className="h-11 rounded-xl bg-card border-border/70 text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground">Mail / App Password</label>
-                  <div className="relative">
-                    <Input
-                      type={showSmtpPassword ? 'text' : 'password'}
-                      value={smtpPassword}
-                      onChange={(e) => setSmtpPassword(e.target.value)}
-                      placeholder={smtpConfig?.is_configured ? '•••••••••••• (saved)' : 'Enter 16-character App Password'}
-                      className="h-11 rounded-xl bg-card border-border/70 pr-11 text-sm font-mono"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowSmtpPassword(!showSmtpPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                    >
-                      {showSmtpPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground">Sender "From" Email</label>
-                  <Input
-                    type="email"
-                    value={smtpFrom}
-                    onChange={(e) => setSmtpFrom(e.target.value)}
-                    placeholder="noreply@devproductivity.com"
-                    className="h-11 rounded-xl bg-card border-border/70 text-sm"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-foreground">Sender "From" Name</label>
-                  <Input
-                    type="text"
-                    value={smtpFromName}
-                    onChange={(e) => setSmtpFromName(e.target.value)}
-                    placeholder="Dev Productivity"
-                    className="h-11 rounded-xl bg-card border-border/70 text-sm"
-                  />
-                </div>
-
-                <div className="sm:col-span-2 flex flex-wrap items-center gap-6 pt-2">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={smtpStartTLS}
-                      onChange={(e) => setSmtpStartTLS(e.target.checked)}
-                      className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500"
-                    />
-                    <span>Enable STARTTLS (Port 587 recommended)</span>
-                  </label>
-
-                  <label className="flex items-center gap-2 cursor-pointer text-xs font-semibold">
-                    <input
-                      type="checkbox"
-                      checked={smtpSSL}
-                      onChange={(e) => setSmtpSSL(e.target.checked)}
-                      className="w-4 h-4 rounded text-purple-600 focus:ring-purple-500"
-                    />
-                    <span>Enable SSL / TLS (Port 465)</span>
-                  </label>
-                </div>
-
-                <div className="sm:col-span-2 pt-2">
-                  <Button
-                    type="submit"
-                    disabled={smtpSaving}
-                    className="h-11 font-bold shadow-lg shadow-purple-500/25 bg-gradient-to-r from-purple-600 to-indigo-600"
-                  >
-                    {smtpSaving ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin mr-2" /> Saving SMTP Settings...
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 mr-2" /> Save SMTP Settings
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </form>
-
-              {/* Test Email Section */}
-              <div className="pt-6 border-t border-border/60 space-y-3">
-                <h4 className="text-sm font-bold flex items-center gap-2">
-                  <Send className="w-4 h-4 text-purple-400" />
-                  Test Email Transmission
-                </h4>
-                <p className="text-xs text-muted-foreground">
-                  Send a test email to verify your SMTP server connection and credentials.
-                </p>
-
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 max-w-md">
-                  <Input
-                    type="email"
-                    value={testEmail}
-                    onChange={(e) => setTestEmail(e.target.value)}
-                    placeholder="Enter email to receive test"
-                    className="h-11 rounded-xl bg-card border-border/70 text-sm"
-                  />
-                  <Button
-                    type="button"
-                    onClick={handleTestSmtp}
-                    disabled={testLoading || !smtpConfig?.is_configured}
-                    variant="outline"
-                    className="h-11 font-bold shrink-0"
-                  >
-                    {testLoading ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin mr-2" /> Sending...
-                      </>
-                    ) : (
-                      <>
-                        <Send className="w-4 h-4 mr-2" /> Send Test Mail
-                      </>
-                    )}
-                  </Button>
-                </div>
-
-                {testResult && (
-                  <div
-                    className={`mt-2 flex items-center gap-2 text-xs rounded-xl px-4 py-3 border ${
-                      testResult.success
-                        ? 'text-emerald-500 bg-emerald-500/10 border-emerald-500/20'
-                        : 'text-destructive bg-destructive/10 border-destructive/20'
-                    }`}
-                  >
-                    {testResult.success ? (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <AlertCircle className="w-4 h-4 shrink-0" />
-                    )}
-                    <span>{testResult.message}</span>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+      {activeTab === 'email' && user?.role === 'admin' && (
+        <Card className="glass-card border border-border/70 rounded-3xl">
+          <CardHeader>
+            <CardTitle>Email Delivery</CardTitle>
+            <CardDescription>Configure Resend credentials and the verified sender in the backend environment.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              {emailStatusError ? 'Could not load email configuration.' : emailStatus?.configured
+                ? 'Resend is configured.' : emailStatus ? 'Resend is unavailable.' : 'Checking configuration…'}
+            </p>
+            <Button type="button" onClick={handleTestEmail} disabled={testLoading || !emailStatus?.configured}>
+              <Send className="w-4 h-4 mr-2" />
+              {testLoading ? 'Sending…' : 'Send test to my admin email'}
+            </Button>
+            {testResult && (
+              <p role="status" className={testResult.success ? 'text-emerald-500' : 'text-destructive'}>
+                {testResult.message}
+              </p>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       {/* Tool Chat Modal */}

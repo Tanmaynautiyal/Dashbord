@@ -8,7 +8,7 @@ from app.core.config import get_settings
 
 
 settings = get_settings()
-AI_API_KEY = settings.ai_api_key.get_secret_value()
+AI_API_KEY = settings.ai_api_key.get_secret_value() if settings.ai_api_key else ""
 AI_API_BASE_URL = settings.ai_api_base_url.rstrip("/")
 
 

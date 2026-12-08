@@ -202,7 +202,7 @@ class UserStatusUpdate(BaseModel):
 class AdminUserCreate(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     email: EmailStr
-    password: str = Field(min_length=6)
+    password: str = Field(min_length=12, max_length=64)
     role: UserRole = UserRole.USER
     is_active: bool = True
 
@@ -211,7 +211,7 @@ class AdminUserUpdate(BaseModel):
     email: EmailStr | None = None
     role: UserRole | None = None
     is_active: bool | None = None
-    password: str | None = Field(default=None, min_length=6)
+    password: str | None = Field(default=None, min_length=12, max_length=64)
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 def admin_create_user(

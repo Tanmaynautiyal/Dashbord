@@ -1,18 +1,25 @@
 # Developer Productivity Dashboard Backend
 
-## Run locally
+## Local development
 
-1. Create and activate a Python virtual environment.
-2. Install dependencies:
+```sh
+cd backend
+python -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python -m uvicorn app.main:app --reload
+```
 
-   ```bash
-   pip install -r requirements.txt
-   ```
+Fresh local SQLite databases initialize the schema and catalog automatically. Configure a verified Resend sender to exercise the real signup and recovery flows. The regression tests use mocked email. To create a local admin, use `python -m app.database.seed create-admin --email owner@example.com` after initialization. Use a generated `JWT_SECRET_KEY` if you need local sessions to persist across server restarts.
 
-3. Start the development server:
+For PostgreSQL, run `python -m alembic upgrade head` before startup. For older local databases created by `create_all` without Alembic, follow the backup and schema verification steps in [the deployment guide](../RENDER_DEPLOY.md).
 
-   ```bash
-   uvicorn app.main:app --reload
-   ```
+## Run tests
 
-The API documentation is available at `http://127.0.0.1:8000/docs`.
+```sh
+pip install pytest
+python -m pytest -q
+```
+
+The suite uses temporary databases and mocked email delivery. See [the Render and Neon deployment guide](../RENDER_DEPLOY.md) for production environment variables, credential rotation and database migration steps.

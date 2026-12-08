@@ -6,32 +6,25 @@ A modern, full-stack platform built for developers to discover, bookmark, and ch
 
 ## ⚡ Tech Stack
 
-- **Backend**: FastAPI (Python 3.12), SQLAlchemy 2.0, PostgreSQL (Psycopg 3), Pydantic v2, FastAPI-Mail (aiosmtplib), Argon2 / Pwdlib, PyJWT
+- **Backend**: FastAPI (Python 3.11), SQLAlchemy 2, PostgreSQL (Psycopg 3), Pydantic v2, Resend HTTPS, Argon2 / Pwdlib, PyJWT
 - **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, Framer Motion, TanStack Query, Lucide Icons, Recharts
 
 ---
 
 ## 🚀 Key Features
 
-1. **Email OTP Authentication**:
-   - 2-Step user registration with email OTP verification.
-   - Clean "Mail sent to `<email>`" notification without leaking codes in the UI.
-   - Direct delivery to personal Gmail, Yopmail, Outlook, Yahoo, etc.
-   - Forgot Password with email OTP reset flow.
-   - Authenticated Change Password management.
-2. **Interactive SMTP & Gmail Settings**:
-   - In-app configuration for Gmail, Outlook, Yahoo, or custom SMTP servers.
-   - Automatic Google App Password formatting and space cleanup.
-   - On-demand "Send Test Mail" verification.
-3. **AI Tools Catalog**:
+1. **Email OTP Authentication**
+   - Two-step registration and password recovery using expiring, single-use codes delivered by Resend.
+   - Authenticated password changes and admin email delivery checks.
+2. **AI Tools Catalog**
    - Curated directory of AI developer tools, chatbots, coding assistants, and agents.
    - Search, filter by category and pricing (Free, Freemium, Paid).
    - Interactive AI chatbot assistant for each tool.
-4. **Learning & Productivity**:
+3. **Learning & Productivity**
    - Daily learning focus with shuffled questions and personalized difficulty (Beginner, Intermediate, Advanced).
    - Real-time AI industry updates and notifications.
    - User bookmarks and activity history.
-5. **Admin Dashboard**:
+4. **Admin Dashboard**
    - Platform analytics, user growth, tool management, scraper integration, and activity logging.
 
 ---
@@ -39,9 +32,9 @@ A modern, full-stack platform built for developers to discover, bookmark, and ch
 ## 🛠️ Getting Started
 
 ### Prerequisites
-- Python 3.12+
-- Node.js 18+ & npm
-- PostgreSQL running locally or remotely
+- Python 3.11+
+- Node.js 24 LTS and npm
+- PostgreSQL for production. Local development can use SQLite.
 
 ### Backend Setup
 ```bash
@@ -52,7 +45,7 @@ pip install -r requirements.txt
 
 # Copy example environment variables
 cp .env.example .env
-# Edit .env with your PostgreSQL credentials, JWT secret, and Gmail/SMTP settings
+# Configure Resend in .env for registration and password recovery
 
 # Run the backend server
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
@@ -62,7 +55,7 @@ API Documentation will be available at `http://localhost:8000/docs`.
 ### Frontend Setup
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 Open `http://localhost:3000` in your browser.
@@ -73,3 +66,5 @@ Open `http://localhost:3000` in your browser.
 - Passwords hashed using Argon2id.
 - JWT-based authentication with Bearer tokens.
 - Secure environment management (`.env` ignored in Git).
+
+Review the [Render and Neon deployment guide](RENDER_DEPLOY.md) for production setup, admin provisioning, and credential rotation.

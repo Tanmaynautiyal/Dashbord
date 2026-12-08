@@ -1,9 +1,9 @@
 import axios from 'axios'
 
 const getBaseUrl = () => {
-  const envUrl = import.meta.env.VITE_API_URL
+  const envUrl = import.meta.env.VITE_API_URL?.replace(/\/+$/, '')
   if (envUrl) {
-    return envUrl.endsWith('/api') ? envUrl : `${envUrl.replace(/\/+$/, '')}/api`
+    return envUrl.endsWith('/api') ? envUrl : `${envUrl}/api`
   }
   return '/api'
 }
@@ -24,13 +24,15 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-// Handle 401 globally
+// Expire the current browser session when its bearer token is rejected.
 api.interceptors.response.use(
   (res) => res,
   (error) => {
-    if (error.response?.status === 401) {
+    const token = localStorage.getItem('auth_token')
+    if (token && error.response?.status === 401 && error.config?.headers?.Authorization === `Bearer ${token}`) {
       localStorage.removeItem('auth_token')
       localStorage.removeItem('auth_user')
+      window.dispatchEvent(new Event('auth:expired'))
     }
     return Promise.reject(error)
   }

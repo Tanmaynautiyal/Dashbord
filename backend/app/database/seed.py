@@ -1,96 +1,62 @@
+import argparse
 from datetime import datetime, timezone
+from getpass import GetPassWarning, getpass
+import warnings
 from uuid import uuid4
-from sqlalchemy import select, func
+
+from pydantic import EmailStr, TypeAdapter, ValidationError
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
-from app.database.base import Base
-from app.database.session import SessionLocal, engine
-from app.models.user import User, UserRole
+from app.core.security import hash_password, verify_password
+from app.database.session import SessionLocal
 from app.models.ai_tool import AITool, AIToolCategory, PricingType
 from app.models.content import Category, LearningTopic, Technology, DailyLearningContent
+from app.models.otp import EmailOTP
+from app.models.user import User, UserRole
 from app.models.quiz import DailyQuiz, DailyQuizQuestion
-import app.models  # noqa: F401 Ensure all models are registered
-
-import uuid
-
-DEFAULT_ADMIN_EMAIL = "admin@mail.com"
-DEFAULT_ADMIN_PASSWORD = "Mind@123"
-DEFAULT_ADMIN_NAME = "Admin"
-ADMIN_UUID = uuid.UUID("00000000-0000-0000-0000-000000000001")
-
-DEFAULT_USER_EMAIL = "user@mail.com"
-DEFAULT_USER_PASSWORD = "Mind@123"
-DEFAULT_USER_NAME = "Demo User"
-DEMO_USER_UUID = uuid.UUID("00000000-0000-0000-0000-000000000002")
-
-TANMAY_USER_UUID = uuid.UUID("00000000-0000-0000-0000-000000000003")
 
 
-def ensure_default_admin() -> dict[str, bool | str]:
-    Base.metadata.create_all(bind=engine)
-    db: Session = SessionLocal()
+def find_admin(db: Session, email: str) -> User | None:
+    users = db.scalars(select(User).where(func.lower(User.email) == email.lower()).with_for_update()).all()
+    if not users:
+        return None
+    if len(users) != 1 or users[0].role != UserRole.ADMIN:
+        raise ValueError("That email belongs to an existing non-admin or ambiguous account.")
+    return users[0]
+
+
+def bootstrap_admin(db: Session, email: str, password: str, name: str = "Administrator") -> bool:
+    email = email.lower()
+    if find_admin(db, email):
+        return False
+    if not 16 <= len(password) <= 64:
+        raise ValueError("Admin passwords must be 16–64 characters.")
+    db.add(User(name=name, email=email, password_hash=hash_password(password), role=UserRole.ADMIN))
     try:
-        # 1. Ensure Admin Account
-        admin = db.scalar(select(User).where(User.email == DEFAULT_ADMIN_EMAIL))
-        if admin is None:
-            admin = User(
-                id=ADMIN_UUID,
-                name=DEFAULT_ADMIN_NAME,
-                email=DEFAULT_ADMIN_EMAIL,
-                password_hash=hash_password(DEFAULT_ADMIN_PASSWORD),
-                role=UserRole.ADMIN,
-                is_active=True,
-            )
-            db.add(admin)
-        else:
-            admin.role = UserRole.ADMIN
-            admin.name = DEFAULT_ADMIN_NAME
-            admin.is_active = True
-            admin.password_hash = hash_password(DEFAULT_ADMIN_PASSWORD)
-
-        # 2. Ensure Demo User Account
-        demo_user = db.scalar(select(User).where(User.email == DEFAULT_USER_EMAIL))
-        if demo_user is None:
-            demo_user = User(
-                id=DEMO_USER_UUID,
-                name=DEFAULT_USER_NAME,
-                email=DEFAULT_USER_EMAIL,
-                password_hash=hash_password(DEFAULT_USER_PASSWORD),
-                role=UserRole.USER,
-                is_active=True,
-            )
-            db.add(demo_user)
-        else:
-            demo_user.role = UserRole.USER
-            demo_user.is_active = True
-            demo_user.password_hash = hash_password(DEFAULT_USER_PASSWORD)
-
-        # 3. Also ensure Tanmay's personal account exists with Mind@123 password
-        tanmay_user = db.scalar(select(User).where(User.email == "tanmaynautiyalnextstark@gmail.com"))
-        if tanmay_user is None:
-            tanmay_user = User(
-                id=TANMAY_USER_UUID,
-                name="Tanmay Nautiyal",
-                email="tanmaynautiyalnextstark@gmail.com",
-                password_hash=hash_password("Mind@123"),
-                role=UserRole.ADMIN,
-                is_active=True,
-            )
-            db.add(tanmay_user)
-        else:
-            tanmay_user.is_active = True
-            tanmay_user.role = UserRole.ADMIN
-            tanmay_user.password_hash = hash_password("Mind@123")
-
         db.commit()
+    except IntegrityError:
+        db.rollback()
+        if find_admin(db, email):
+            return False
+        raise
+    return True
 
-        # 4. Seed Content & Catalog if empty
-        seed_content_if_needed(db)
 
-        return {"created": True, "admin": DEFAULT_ADMIN_EMAIL, "user": DEFAULT_USER_EMAIL}
-    finally:
-        db.close()
+def rotate_admin_password(db: Session, email: str, password: str) -> None:
+    user = find_admin(db, email)
+    if user is None:
+        raise ValueError("Admin account not found.")
+    if not 16 <= len(password) <= 64:
+        raise ValueError("Admin passwords must be 16–64 characters.")
+    if verify_password(password, user.password_hash):
+        raise ValueError("Choose a different admin password.")
+    user.password_hash = hash_password(password)
+    db.execute(update(EmailOTP).where(
+        EmailOTP.email == user.email.lower(), EmailOTP.purpose == "forgot_password"
+    ).values(is_used=True, payload_data=None))
+    db.commit()
 
 
 def seed_content_if_needed(db: Session) -> None:
@@ -217,3 +183,42 @@ def seed_content_if_needed(db: Session) -> None:
         )
         db.add(content)
         db.commit()
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Manage initial catalog content and admin credentials.")
+    parser.add_argument("action", choices=("seed-content", "create-admin", "rotate-admin-password"))
+    parser.add_argument("--email")
+    args = parser.parse_args()
+    with SessionLocal() as db:
+        try:
+            if args.action == "seed-content":
+                seed_content_if_needed(db)
+                return
+            try:
+                email = TypeAdapter(EmailStr).validate_python(args.email).lower()
+            except ValidationError:
+                parser.error("Provide a valid --email.")
+            if args.action == "create-admin" and find_admin(db, email):
+                print("Admin already exists.")
+                return
+            db.rollback()
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", GetPassWarning)
+                password = getpass("New admin password: ")
+                confirmation = getpass("Confirm admin password: ")
+            if password != confirmation:
+                parser.error("Passwords do not match.")
+            if args.action == "create-admin":
+                print("Admin created." if bootstrap_admin(db, email, password) else "Admin already exists.")
+            else:
+                rotate_admin_password(db, email, password)
+                print("Admin password rotated.")
+        except (ValueError, GetPassWarning, EOFError) as exc:
+            parser.exit(1, f"Admin operation failed: {exc or 'interactive terminal required'}\n")
+        except SQLAlchemyError:
+            parser.exit(1, "Database operation failed. Check the connection and migration status.\n")
+
+
+if __name__ == "__main__":
+    main()

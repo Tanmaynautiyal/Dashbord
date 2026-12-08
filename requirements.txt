@@ -6,10 +6,9 @@ pydantic-settings
 PyJWT
 pwdlib[argon2]
 sqlalchemy
-psycopg[binary]
+psycopg[binary]>=3.3,<4
 httpx
 beautifulsoup4
 lxml
 tenacity
-fastapi-mail
 openai

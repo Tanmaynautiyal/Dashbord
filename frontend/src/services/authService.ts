@@ -25,36 +25,9 @@ export interface ForgotPasswordResponse {
   email: string
 }
 
-export interface SMTPConfigInfo {
-  is_configured: boolean
-  mail_server: string
-  mail_port: number
-  mail_username: string
-  mail_from: string
-  mail_from_name: string
-  mail_starttls: boolean
-  mail_ssl_tls: boolean
-}
-
-export interface SMTPConfigUpdate {
-  mail_server: string
-  mail_port: number
-  mail_username: string
-  mail_password?: string
-  mail_from: string
-  mail_from_name: string
-  mail_starttls: boolean
-  mail_ssl_tls: boolean
-}
-
 export const authService = {
   async login(email: string, password: string): Promise<LoginResponse> {
     const { data } = await api.post<LoginResponse>('/auth/login', { email, password })
-    return data
-  },
-
-  async register(name: string, email: string, password: string): Promise<User> {
-    const { data } = await api.post<User>('/auth/register', { name, email, password })
     return data
   },
 
@@ -82,33 +55,21 @@ export const authService = {
     return data
   },
 
-  async changePassword(current_password: string, new_password: string): Promise<{ message: string }> {
-    const { data } = await api.post<{ message: string }>('/auth/change-password', {
+  async changePassword(current_password: string, new_password: string): Promise<LoginResponse> {
+    const { data } = await api.post<LoginResponse>('/auth/change-password', {
       current_password,
       new_password,
     })
     return data
   },
 
-  async getSmtpStatus(): Promise<{ configured: boolean; mode: string }> {
-    const { data } = await api.get<{ configured: boolean; mode: string }>('/auth/smtp-status')
+  async getEmailStatus(): Promise<{ configured: boolean }> {
+    const { data } = await api.get<{ configured: boolean }>('/auth/email-status')
     return data
   },
 
-  async getSmtpSettings(): Promise<SMTPConfigInfo> {
-    const { data } = await api.get<SMTPConfigInfo>('/settings/smtp')
-    return data
-  },
-
-  async updateSmtpSettings(config: SMTPConfigUpdate): Promise<SMTPConfigInfo> {
-    const { data } = await api.put<SMTPConfigInfo>('/settings/smtp', config)
-    return data
-  },
-
-  async testSmtp(test_email: string): Promise<{ success: boolean; message: string }> {
-    const { data } = await api.post<{ success: boolean; message: string }>('/settings/smtp/test', {
-      test_email,
-    })
+  async testEmail(): Promise<{ message: string }> {
+    const { data } = await api.post<{ message: string }>('/settings/email/test')
     return data
   },
 

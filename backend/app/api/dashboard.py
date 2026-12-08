@@ -163,11 +163,10 @@ async def get_my_dashboard(
             "active_users": total_users,
             "is_new_user": is_new,
         }
-    except Exception as exc:
-        import traceback
+    except Exception:
         raise HTTPException(
             status_code=500,
-            detail=f"Dashboard error: {type(exc).__name__}: {str(exc)}\n{traceback.format_exc()}",
+            detail="Dashboard is temporarily unavailable.",
         )
 
 

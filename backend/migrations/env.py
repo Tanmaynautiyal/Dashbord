@@ -4,7 +4,7 @@ from alembic import context
 
 from app import models  # Registers all SQLAlchemy models with Base.metadata.
 from app.database.base import Base
-from app.database.session import engine, settings
+from app.database.session import engine
 
 
 config = context.config
@@ -18,7 +18,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Run migrations without a live database connection."""
     context.configure(
-        url=str(engine.url),
+        url=engine.url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},

@@ -1,87 +1,74 @@
-# Deploying Developer Productivity Hub on Render
+# Deploy DevProductivity on Render with Neon
 
-This repository is pre-configured with **`render.yaml` (Render Blueprint)** for instant full-stack deployment.
+## Prepare credentials and data
 
----
+1. Revoke the Gmail app password previously embedded in this guide in the Google account that issued it. Remove the old `MAIL_*` settings from Render and local environment files. Rotate any credentials reused from tracked examples or copied from repository history.
+2. Generate a fresh JWT signing key and replace any existing value, including a value previously managed by the Blueprint if its exposure is uncertain. Users will need to log in again. Review existing admins, revoke access for unexpected accounts, and rotate the passwords of the previously seeded admin accounts. Disable the old demo user if it is unused or assign it a unique password. Review account and activity records for changes made using those credentials.
+3. Create a Neon project or select the existing database and take a backup. If moving data from Render PostgreSQL, restore a logical backup into Neon, including the `alembic_version` table, and verify row counts and application data before switching traffic. Use a PostgreSQL role with access to the application schema and its migrations. For this single-service setup, use Neon's direct connection string and change `sslmode=require` to `sslmode=verify-full`. Keep `channel_binding=require` if Neon supplied it. [Neon TLS settings](https://neon.com/docs/connect/connect-securely)
+4. In Resend, verify a sending domain you control and create a sending-only API key scoped to that domain. Keep the key in the backend environment. [Resend domain verification](https://resend.com/docs/dashboard/domains/introduction)
+5. Test the migration against a copy of any existing database. If the old application created tables with `create_all` and there is no Alembic revision, compare its schema and indexes to the initial revision before running `python -m alembic stamp 0cd83926588e`. Then run `python -m alembic upgrade head`. For an existing versioned database, run the upgrade directly. The new revision invalidates outstanding legacy OTPs. Users need to request new codes. Schedule an upgrade window for an existing installation. Stop the old backend before migrating the OTP table or rotating the seeded passwords. Its startup routine resets those passwords. Complete the account review and rotation before directing users to the new backend.
 
-## Method 1: Automatic 1-Click Deployment (Recommended via Blueprint)
+## Render services
 
-1. Push this repository to your GitHub account:
-   ```bash
-   git push -u origin main
-   ```
-2. Log into [Render Dashboard](https://dashboard.render.com).
-3. Click **"New +"** in the top-right corner and select **"Blueprint"**.
-4. Connect your GitHub repository (`Tanmaynautiyal/Dashbord`).
-5. Render will automatically detect `render.yaml` and configure:
-   - **PostgreSQL Database** (`dashbord-db`)
-   - **FastAPI Backend Web Service** (`dashbord-backend`)
-   - **React Vite Frontend Static Site** (`dashbord-frontend`) with SPA rewrites
-6. In the environment variables prompt, enter your Gmail SMTP credentials:
-   - `MAIL_USERNAME`: your Gmail address (e.g. `tanmaynautiyalnextstark@gmail.com`)
-   - `MAIL_PASSWORD`: your Google App Password (16 characters)
-   - `MAIL_FROM`: your Gmail address
-7. Click **"Apply"**! Render will deploy all 3 services automatically.
+Use [the Blueprint](render.yaml) or enter the same settings in the Render Dashboard. Set the actual public HTTPS URLs once Render assigns them. Redeploy the static site after changing its API URL because Vite reads it at build time. The Blueprint disables automatic deploys. [Render Blueprint reference](https://render.com/docs/blueprint-spec)
 
----
+| Setting | Backend | Frontend |
+| --- | --- | --- |
+| Service | Web Service, Python, Free | Static Site |
+| Root directory | `backend` | `frontend` |
+| Build command | `pip install -r requirements.txt` | `npm ci && npm run build` |
+| Start command | `python -m alembic upgrade head && exec python -m uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-proxy-headers --no-access-log` | Managed by Render |
+| Health check path | `/health` | Managed by Render |
+| Publish directory | — | `./dist` |
+| Rewrite | — | `/*` → `/index.html` |
 
-## Method 2: Manual Deployment via Render Dashboard
+Render Free runs migrations at service start because the pre-deploy command requires a paid web service. The backend health check returns HTTP 503 when its database check fails. Render Free may spin down on idle and delays the first request while it starts again. [Render deploy commands](https://render.com/docs/deploys) · [Render Free limits](https://render.com/docs/free)
 
-If you prefer to create the services individually:
+### Backend environment
 
-### Step 1: Create PostgreSQL Database
-1. Go to **New +** -> **PostgreSQL**.
-2. Name: `dashbord-db`
-3. Database: `dashbord`
-4. Plan: **Free**
-5. Click **Create Database**. Once created, copy the **Internal Database URL**.
+| Variable | Value or safe example |
+| --- | --- |
+| `APP_ENV` | `production` |
+| `PYTHON_VERSION` | `3.11.17` |
+| `RENDER_TRUST_EDGE_IP` | `true` for the Free Web Service with the start command above |
+| `DATABASE_URL` | `postgresql://app_role:REPLACE_ME@ep-example.region.aws.neon.tech/appdb?sslmode=verify-full&channel_binding=require` |
+| `JWT_SECRET_KEY` | Render-generated secret or output of `python -c 'import secrets; print(secrets.token_urlsafe(48))'` |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `30` |
+| `CORS_ALLOWED_ORIGINS` | `https://dashbord-frontend.onrender.com` or a comma-separated list of exact HTTPS origins |
+| `RESEND_API_KEY` | Sending-only key from the Resend dashboard |
+| `EMAIL_FROM` | `accounts@notify.example.com` using your verified domain |
+| `AI_API_KEY` | Optional secret for AI features |
+| `AI_API_BASE_URL` | Optional, defaults to `https://api.openai.com/v1` |
+| `AI_MODEL` | Optional model name supported by the configured provider |
 
----
+### Frontend environment
 
-### Step 2: Deploy the FastAPI Backend (Web Service)
-1. Go to **New +** -> **Web Service**.
-2. Connect your GitHub repo.
-3. Configure the service:
-   - **Name**: `dashbord-backend`
-   - **Language / Runtime**: `Python 3`
-   - **Root Directory**: leave empty
-   - **Build Command**: `pip install -r backend/requirements.txt && cd backend && alembic upgrade head`
-   - **Start Command**: `cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-   - **Plan**: **Free**
-4. Add **Environment Variables**:
-   - `DATABASE_URL`: *(paste the Internal Database URL from Step 1)*
-   - `JWT_SECRET_KEY`: *(enter a random 32+ character string)*
-   - `ACCESS_TOKEN_EXPIRE_MINUTES`: `1440`
-   - `MAIL_SERVER`: `smtp.gmail.com`
-   - `MAIL_PORT`: `587`
-   - `MAIL_USERNAME`: `tanmaynautiyalnextstark@gmail.com`
-   - `MAIL_PASSWORD`: `dxerqihekqjgpbfx`
-   - `MAIL_FROM`: `tanmaynautiyalnextstark@gmail.com`
-   - `MAIL_FROM_NAME`: `Dev Productivity`
-   - `MAIL_STARTTLS`: `True`
-   - `MAIL_SSL_TLS`: `False`
-   - `MAIL_USE_CREDENTIALS`: `True`
-   - `MAIL_VALIDATE_CERTS`: `True`
-5. Click **Create Web Service**. Copy the generated URL (e.g. `https://dashbord-backend.onrender.com`).
+| Variable | Example |
+| --- | --- |
+| `NODE_VERSION` | `24.23.0` |
+| `SKIP_INSTALL_DEPS` | `true` for Render to use the explicit `npm ci` step |
+| `VITE_API_URL` | `https://dashbord-backend.onrender.com` |
 
----
+## Provision and rotate admins
 
-### Step 3: Deploy the React Frontend (Static Site)
-1. Go to **New +** -> **Static Site**.
-2. Connect your GitHub repo.
-3. Configure the site:
-   - **Name**: `dashbord-frontend`
-   - **Build Command**: `cd frontend && npm install && npm run build`
-   - **Publish Directory**: `frontend/dist`
-4. Under **Environment Variables**, add:
-   - `VITE_API_URL`: `https://dashbord-backend.onrender.com` *(use your backend URL from Step 2)*
-5. Under **Redirects / Rewrites**, add:
-   - **Type**: `Rewrite`
-   - **Source**: `/*`
-   - **Destination**: `/index.html`
-   *(This ensures React Router routes like `/login`, `/register`, `/profile`, `/explore` work when refreshed)*
-6. Click **Create Static Site**.
+From a trusted workstation, install backend requirements and provide the same backend environment securely. Run these commands from `backend` using the confirmed Neon database. Render Free has no shell or one-off jobs. The management command prompts for passwords without echo and requires 16–64 characters. Generate each password independently using a password manager.
 
----
+```sh
+python -m alembic upgrade head
+python -m app.database.seed seed-content
+python -m app.database.seed create-admin --email owner@example.com
+```
 
-Your website is now live on Render! 🚀
+Run the content seed once for a fresh database. It supplies the initial catalog and learning content. On an existing database, use the rotation command with the email of each account you intend to retain.
+
+```sh
+python -m app.database.seed rotate-admin-password --email owner@example.com
+```
+
+The create command leaves an existing admin unchanged and refuses an existing regular-user email. The rotation command updates only the selected admin's password and invalidates their active tokens and outstanding recovery codes. Use an admin address you control. Accounts that should have no access can be deactivated through the authenticated admin UI.
+
+## Verify after deployment
+
+- Confirm that `/health` returns HTTP 200 and that the frontend loads a nested route directly. Check that requests use the actual backend HTTPS URL.
+- Verify the expected frontend origin and Render's client IP forwarding in staging. The application uses one valid `CF-Connecting-IP` value from a private Render peer and ignores the forwarded address chain. Missing, malformed, or duplicate edge values fall back to the socket peer. This configuration relies on Render Free preventing direct private ingress. Disable `RENDER_TRUST_EDGE_IP` before moving to a topology where another service can reach the backend directly. [Render proxy behavior](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain)
+- With approval to send email, use the admin profile's **Email Delivery** test and verify registration and password recovery with an inbox you control. Resend accepting a request and email arriving in an inbox are separate checks.

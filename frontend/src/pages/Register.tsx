@@ -81,8 +81,8 @@ export default function Register() {
       return
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.')
+    if (password.length < 12) {
+      setError('Password must be at least 12 characters long.')
       return
     }
 
@@ -265,7 +265,7 @@ export default function Register() {
                       {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </button>
                   </div>
-                  <p className="text-[11px] text-muted-foreground">Minimum 6 characters</p>
+                  <p className="text-[11px] text-muted-foreground">Minimum 12 characters</p>
                 </div>
 
                 {/* Animated Sending Button */}
@@ -335,7 +335,7 @@ export default function Register() {
                 <Button
                   type="submit"
                   className="w-full h-12 font-bold shadow-lg shadow-purple-500/25 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 rounded-xl"
-                  disabled={loading || otp.length < 4}
+                  disabled={loading || otp.length !== 6}
                 >
                   {loading ? (
                     <div className="flex items-center justify-center gap-2">
